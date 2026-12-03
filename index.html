@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>측량 계산 야장</title>
+<meta name="theme-color" content="#ffc20e"><meta name="description" content="수준측량, 트래버스, 좌표변환 현장 계산">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+/* VOICE: 현장용 계산기, 간결하고 정확하게. IDEA: 측량 야장(field book) — 괘선 표에 적고 바로 조정 결과를 본다.
+   PICTURE: 입력 야장 자체 + 크게 보이는 폐합오차와 트래버스 도형. COLOUR: 측량 장비 노랑 + 표척 빨강 + 먹색.
+   TYPE: IBM Plex Sans KR, 숫자는 tabular. LAYOUT: 폰 한 손 사용, 단일 열, 위 탭. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111316);--card:light-dark(#f4f5f7,#1b1e23);--ink:light-dark(#15171b,#eceef1);--mut:light-dark(#5d636d,#9aa1ab);--line:light-dark(#d5d8de,#30353c);--yel:#ffc20e;--red:#d7262b;--blk:#15171b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans KR","Noto Sans KR","Noto Sans CJK KR",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+h2{font-size:20px;margin:0 0 10px}h3{font-size:16px;margin:18px 0 8px}
+input,select,button{font:inherit;color:inherit}
+input{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
+input:focus-visible,button:focus-visible{outline:3px solid var(--yel);outline-offset:1px}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+.btn.pri{background:var(--blk);color:#fff;border-color:var(--blk)}
+.wrap{max-width:860px;margin:0 auto;padding:0 max(4vw,14px)}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--yel);color:var(--blk);padding:22px 0 0}
+header h1{font-size:clamp(26px,6vw,36px);line-height:1.05;margin:0}
+header p{margin:6px 0 14px;font-size:15px}
+nav{display:flex;gap:4px}
+nav a{flex:1;text-align:center;padding:12px 4px;color:var(--blk);text-decoration:none;font-weight:600;border-radius:10px 10px 0 0;min-height:44px}
+nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
+</style>
+<header><div class="wrap">
+<h1>측량 계산 야장</h1>
+<p>관측값을 입력하면 바로 조정 계산 결과가 나옵니다.</p>
+<nav><a href="#level" data-t="level">수준측량</a><a href="#traverse" data-t="traverse">트래버스</a><a href="#transform" data-t="transform">좌표변환</a><a href="#inverse" data-t="inverse">역계산</a></nav>
+</div></header>
+
+<style>
+main section{display:none;padding:18px 0 40px}main section.on{display:block}
+.card{background:var(--card);border-radius:14px;padding:14px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+label.f{display:block;font-size:13px;color:var(--mut)}label.f input{margin-top:4px;color:var(--ink)}
+.seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px;margin-bottom:10px}
+.seg button{flex:1;min-height:40px;border:0;border-radius:8px;background:none;cursor:pointer;font-weight:600;font-size:15px}
+.seg button[aria-pressed=true]{background:var(--blk);color:#fff}
+.book{width:100%;border-collapse:collapse;table-layout:fixed}.book th:last-child{width:40px}
+.book th{font-size:13px;color:var(--mut);font-weight:600;text-align:left;padding:4px 3px;border-bottom:2px solid var(--ink)}
+.book td{padding:3px;border-bottom:1px solid var(--line)}
+.book td input{min-height:42px;padding:6px 5px;text-align:right;font-size:15px}.book td:first-child input{text-align:left}
+.book .x{width:38px;height:42px;border:0;background:none;color:var(--mut);font-size:22px;cursor:pointer}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.hint{font-size:13px;color:var(--mut);margin:6px 0 0}
+.imp{border:1px dashed var(--line);border-radius:14px;padding:12px 14px;margin:12px 0}
+.imp h3{margin:0 0 8px;font-size:15px}
+.imp .acts{margin-top:0}
+.imp label.btn{display:inline-flex;align-items:center}.imp input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.imp textarea{width:100%;min-height:110px;margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:14px/1.4 ui-monospace,monospace}
+.imp select{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 8px;margin-top:8px;max-width:100%}
+nav a{font-size:15px}
+.sel{display:block;width:100%;min-height:44px;margin-top:4px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:16px}
+.book.wide{min-width:470px}.book .sel{margin-top:0}
+input[type=checkbox]{width:22px;min-height:22px;height:22px;accent-color:var(--blk)}
+.out tr.off td{color:var(--mut);text-decoration:line-through}.out tr.off td:last-child{text-decoration:none}
+.msg{font-size:14px;margin:10px 0 0}.msg.bad{color:var(--red)}.msg button{margin-left:6px;min-height:36px;padding:0 12px}
+</style>
+<main class="wrap">
+
+<section id="level">
+<h2>수준측량 (기고식)</h2>
+<div class="card">
+<div class="seg" id="lvMode"><button data-v="link">결합 (BM → 다른 BM)</button><button data-v="closed">폐합 (원래 BM으로)</button></div>
+<div class="grid">
+<label class="f">시작 BM 표고 (m)<input id="lvH0" inputmode="decimal"></label>
+<label class="f" id="lvEndWrap">종점 BM 표고 (m)<input id="lvH1" inputmode="decimal"></label>
+<label class="f">허용오차 k (mm·√km)<input id="lvK" inputmode="decimal"></label>
+</div>
+<p class="hint">허용오차 = k√L(mm), L은 노선 거리(km). 적용할 k값은 작업규정이나 발주처 기준을 확인하세요.</p>
+</div>
+<div class="imp" data-kind="lv"></div>
+<div class="scroll"><table class="book"><thead><tr><th>측점</th><th>후시 BS</th><th>전시 FS</th><th>중간시 IS</th><th>거리(m)</th><th></th></tr></thead><tbody id="lvRows"></tbody></table></div>
+<p class="hint">이기점에는 전시와 후시를 모두 적습니다. 거리는 직전 이기점부터 이 점까지의 거리이고, 비워 두면 측점 수에 비례해 보정합니다.</p>
+<div class="acts"><button class="btn" data-add="lv">+ 측점 추가</button><button class="btn" data-sample="lv">예제 불러오기</button><button class="btn" data-clear="lv">비우기</button></div>
+<div id="lvOut"></div>
+</section>
+
+<section id="traverse">
+<h2>트래버스 조정</h2>
+<div class="card">
+<div class="seg" id="tvType"><button data-v="closed">폐합 트래버스</button><button data-v="link">결합 트래버스</button></div>
+<div class="seg" id="tvMethod"><button data-v="compass">컴퍼스 법칙</button><button data-v="transit">트랜싯 법칙</button></div>
+<div class="seg" id="tvFmt"><button data-v="dms">도.분초 (123.4530)</button><button data-v="deg">십진 도</button></div>
+<div class="grid">
+<label class="f">시작점 X (m, 북)<input id="tvX0" inputmode="decimal"></label>
+<label class="f">시작점 Y (m, 동)<input id="tvY0" inputmode="decimal"></label>
+<label class="f" id="tvAz0L">첫 변 방위각<input id="tvAz0" inputmode="decimal"></label>
+<label class="f lk">종점 X (m)<input id="tvX1" inputmode="decimal"></label>
+<label class="f lk">종점 Y (m)<input id="tvY1" inputmode="decimal"></label>
+<label class="f lk">종점 → 전시 기준점 방위각<input id="tvAz1" inputmode="decimal"></label>
+<label class="f">각 허용오차 k (초·√n)<input id="tvK" inputmode="decimal"></label>
+<label class="f">허용 폐합비 1 / N<input id="tvN" inputmode="decimal"></label>
+</div>
+<p class="hint" id="tvHint"></p>
+</div>
+<div class="imp" data-kind="tv"></div>
+<div class="scroll"><table class="book"><thead><tr><th>측점</th><th>관측각 (우회각)</th><th>다음 측점까지 거리(m)</th><th></th></tr></thead><tbody id="tvRows"></tbody></table></div>
+<p class="hint">관측각은 각 측점에서 후시점 방향으로부터 전시점 방향까지 시계방향으로 잰 각입니다. 폐합 트래버스를 반시계 방향 순서로 돌면 내각과 같습니다.</p>
+<div class="acts"><button class="btn" data-add="tv">+ 측점 추가</button><button class="btn" data-sample="tv">예제 불러오기</button><button class="btn" data-clear="tv">비우기</button></div>
+<div id="tvOut"></div>
+</section>
+
+<section id="transform">
+<h2>좌표변환</h2>
+<div class="card">
+<div class="seg" id="ctMode"><button data-v="origin">원점 이동</button><button data-v="move">특정점 이동</button><button data-v="3d">3차원 변환</button></div>
+<div class="m12 grid">
+<label class="f">1번점 (기준점)<select id="ctP1" class="sel"></select></label>
+<label class="f">2번점 (방향 기준)<select id="ctP2" class="sel"></select></label>
+</div>
+<div class="m1"><p class="hint" style="margin:10px 0 6px">2번점 방향을 어느 축으로 둘까요?</p><div class="seg" id="ctAxis"><button data-v="X">+X축 (북)</button><button data-v="Y">+Y축 (동)</button></div></div>
+<div class="m2">
+<div class="grid" style="margin-top:10px"><label class="f">1번점 새 X<input id="ctX1" inputmode="decimal"></label><label class="f">1번점 새 Y<input id="ctY1" inputmode="decimal"></label></div>
+<p class="hint" style="margin:10px 0 6px">2번점 방향 지정 방법</p>
+<div class="seg" id="ctDir"><button data-v="az">새 방위각 입력</button><button data-v="pt">2번점 새 좌표 입력</button></div>
+<div class="grid"><label class="f dAz">1번점 → 2번점 새 방위각 (도.분초)<input id="ctAz" inputmode="decimal"></label>
+<label class="f dPt">2번점 새 X<input id="ctX2" inputmode="decimal"></label><label class="f dPt">2번점 새 Y<input id="ctY2" inputmode="decimal"></label></div>
+</div>
+<div class="m3">
+<div class="seg" id="ctScale"><button data-v="free">축척 계산 (7변수)</button><button data-v="fixed">축척 1 고정 (6변수)</button></div>
+<div class="seg" id="ctDist"><button data-v="on">잔차 배분</button><button data-v="off">배분 안 함</button></div>
+</div>
+<p class="hint" id="ctHint"></p>
+</div>
+
+<h3 id="ctH1">점 좌표</h3>
+<div class="imp" data-kind="ct"></div>
+<div class="scroll"><table class="book wide"><thead><tr><th>점명</th><th>X (북)</th><th>Y (동)</th><th>Z (표고)</th><th></th></tr></thead><tbody id="ctRows"></tbody></table></div>
+<div class="acts"><button class="btn" data-add="ct">+ 점 추가</button><button class="btn" data-sample="ct">예제 불러오기</button><button class="btn" data-clear="ct">비우기</button></div>
+
+<div class="m3">
+<h3>목표 좌표 (파일 2)</h3>
+<div class="imp" data-kind="ct2"></div>
+<div class="scroll"><table class="book wide"><thead><tr><th>점명</th><th>X (북)</th><th>Y (동)</th><th>Z (표고)</th><th></th></tr></thead><tbody id="ct2Rows"></tbody></table></div>
+<div class="acts"><button class="btn" data-add="ct2">+ 점 추가</button><button class="btn" data-clear="ct2">비우기</button></div>
+
+<h3>대응점 선택 <span id="pairCount" class="hint"></span></h3>
+<p class="hint" style="margin-top:0">원 좌표의 점과 목표 좌표에서 같은 점을 짝지어 주세요. 4점 이상, 최대 20점.</p>
+<div class="scroll"><table class="book"><thead><tr><th style="width:50px">사용</th><th>원 좌표 점</th><th>목표 좌표 점</th><th></th></tr></thead><tbody id="pairRows"></tbody></table></div>
+<div class="acts"><button class="btn" id="pairAdd">+ 대응점 추가</button><button class="btn" id="pairAuto">점명으로 자동 대응</button><button class="btn" id="pairClear">모두 지우기</button></div>
+<p class="msg" id="pairMsg"></p>
+<div class="card">
+<h3 style="margin-top:0">잔차 큰 점 정리</h3>
+<div class="grid"><label class="f">허용 잔차 (mm, 3차원)<input id="ctTol" inputmode="decimal"></label></div>
+<div class="acts"><button class="btn pri" id="autoDel">허용 초과점 자동 삭제</button><button class="btn" id="restoreAll">삭제한 점 모두 복원</button></div>
+<p class="msg" id="autoMsg"></p>
+<p class="hint">잔차가 가장 큰 점부터 하나씩 빼고 다시 계산하며, 모든 점이 허용 잔차 안에 들거나 4점이 남을 때까지 반복합니다. 결과의 잔차 표에서 점마다 체크로 삭제·복원할 수도 있습니다.</p>
+</div>
+</div>
+<div id="ctOut"></div>
+</section>
+
+<section id="inverse">
+<h2>방위각·거리 역계산</h2>
+<div class="card"><div class="grid">
+<label class="f">점 1 X<input id="iX1" inputmode="decimal"></label><label class="f">점 1 Y<input id="iY1" inputmode="decimal"></label>
+<label class="f">점 2 X<input id="iX2" inputmode="decimal"></label><label class="f">점 2 Y<input id="iY2" inputmode="decimal"></label>
+</div><p class="hint">기준점 두 개의 좌표로 트래버스에 넣을 기준 방위각을 구할 때 쓰세요.</p></div>
+<div id="invOut"></div>
+</section>
+</main>
+
+<style>
+.res{margin-top:22px;border-top:3px solid var(--ink);padding-top:14px}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.big div{background:var(--card);border-radius:14px;padding:12px 14px}
+.big small{display:block;font-size:13px;color:var(--mut)}
+.big b{display:block;font-size:clamp(22px,6.2vw,32px);line-height:1.15;white-space:nowrap}
+.tag{display:inline-block;margin-top:6px;font-size:13px;font-weight:700;padding:3px 9px;border-radius:99px;background:var(--blk);color:#fff}
+.tag.no{background:var(--red)}
+.err{background:light-dark(#fde8e8,#3a1517);border-left:4px solid var(--red);padding:10px 14px;border-radius:8px;margin-top:18px}
+.err p{margin:2px 0}
+.out{width:100%;border-collapse:collapse;font-size:14px}
+.out th,.out td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.out th{font-size:12px;color:var(--mut);font-weight:600;border-bottom:2px solid var(--ink)}
+.out th:first-child,.out td:first-child{text-align:left}
+.out td.k{font-weight:700}.out.sum td{white-space:normal}
+.fig{position:relative;height:320px;margin-top:12px;background:var(--card);border-radius:14px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.copied{font-size:13px;color:var(--mut);align-self:center}
+textarea.cp{width:100%;height:120px;margin-top:8px;font:13px monospace}
+footer{padding:24px 0 40px;color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
+</style>
+<footer><div class="wrap"><b>측량 계산 야장 v1.0.0</b> · <span id="offline">오프라인 준비 중…</span><br>입력값은 이 기기에만 자동 저장되며 어디로도 전송되지 않습니다. 결과는 참고용이며, 성과 제출 전에는 검증된 프로그램이나 수기 계산으로 확인하세요.</div></footer>
+
+<script>
+// 측량 계산 엔진: 각도 변환, 수준측량 조정, 트래버스(폐합·결합) 조정, 역계산
+const Survey = (() => {
+  const RAD = Math.PI / 180;
+  const norm360 = a => ((a % 360) + 360) % 360;
+  const norm180 = a => { let x = norm360(a); return x > 180 ? x - 360 : x; };
+  const num = v => { if (v === null || v === undefined) return NaN; const s = String(v).trim(); return s === '' ? NaN : Number(s); };
+
+  // fmt: 'dms' (ddd.mmss 또는 123-45-30 / 123 45 30) | 'deg' (십진도)
+  function parseAngle(v, fmt) {
+    if (v === null || v === undefined) return NaN;
+    let s = String(v).trim();
+    if (!s) return NaN;
+    if (fmt === 'deg') return num(s);
+    let sign = 1;
+    if (s[0] === '-') { sign = -1; s = s.slice(1).trim(); }
+    const parts = s.split(/[^0-9.]+/).filter(Boolean);
+    let d, m, sec;
+    if (parts.length >= 2) {
+      d = Number(parts[0]); m = Number(parts[1]); sec = parts[2] ? Number(parts[2]) : 0;
+    } else {
+      const [ip, fp = ''] = parts[0].split('.');
+      const f = fp.padEnd(4, '0');
+      d = Number(ip); m = Number(f.slice(0, 2)); sec = Number(f.slice(2, 4) + '.' + (f.slice(4) || '0'));
+    }
+    if (![d, m, sec].every(Number.isFinite) || m >= 60 || sec >= 60) return NaN;
+    return sign * (d + m / 60 + sec / 3600);
+  }
+
+  function formatDMS(deg, dp = 1) {
+    if (!Number.isFinite(deg)) return '-';
+    const sign = deg < 0 ? '-' : '';
+    const f = 10 ** dp;
+    let t = Math.round(Math.abs(deg) * 3600 * f); // 정수 단위(초*f)
+    const d = Math.floor(t / (3600 * f)); t -= d * 3600 * f;
+    const m = Math.floor(t / (60 * f)); t -= m * 60 * f;
+    const s = (t / f).toFixed(dp);
+    return `${sign}${d}°${String(m).padStart(2, '0')}′${s.padStart(dp ? 3 + dp : 2, '0')}″`;
+  }
+  const fmtSec = (deg, dp = 1) => (deg * 3600 >= 0 ? '+' : '') + (deg * 3600).toFixed(dp) + '″';
+
+  // ───────── 수준측량 (기고식) ─────────
+  // rows: [{name, bs, fs, is, dist}]  dist = 이전 이기점(또는 기준점)부터 이 이기점까지 거리(m)
+  // opt: {mode:'link'|'closed', startH, endH, k(mm)}
+  function leveling(rows, opt) {
+    const errors = [];
+    const R = rows.map(r => ({ name: (r.name || '').trim(), bs: num(r.bs), fs: num(r.fs), is: num(r.is), dist: num(r.dist) }))
+      .filter(r => r.name || [r.bs, r.fs, r.is, r.dist].some(Number.isFinite));
+    const H0 = num(opt.startH);
+    if (!Number.isFinite(H0)) errors.push('시작 기준점 표고를 입력하세요.');
+    if (R.length < 2) errors.push('측점을 2개 이상 입력하세요.');
+    if (R.length && !Number.isFinite(R[0].bs)) errors.push('첫 측점(기준점)에 후시를 입력하세요.');
+    if (R.length >= 2 && !Number.isFinite(R[R.length - 1].fs)) errors.push('마지막 측점에 전시를 입력하세요.');
+    const Hend = opt.mode === 'closed' ? H0 : num(opt.endH);
+    if (opt.mode === 'link' && !Number.isFinite(Hend)) errors.push('종점 기준점 표고를 입력하세요.');
+    if (errors.length) return { errors };
+
+    const pts = [];
+    let HI = H0 + R[0].bs, sumBS = R[0].bs, sumFS = 0, cum = 0, setups = 0, haveDist = true;
+    pts.push({ name: R[0].name || 'BM', type: '기준점', bs: R[0].bs, hi: HI, h: H0, cum: 0, setups: 0 });
+    for (let i = 1; i < R.length; i++) {
+      const r = R[i], last = i === R.length - 1;
+      if (Number.isFinite(r.fs)) {
+        setups++;
+        if (Number.isFinite(r.dist)) cum += r.dist; else haveDist = false;
+        const h = HI - r.fs; sumFS += r.fs;
+        const p = { name: r.name || `P${i}`, type: last ? '종점' : '이기점', fs: r.fs, h, cum, setups };
+        if (!last) {
+          if (!Number.isFinite(r.bs)) { errors.push(`${p.name}: 이기점에는 후시도 입력해야 합니다.`); break; }
+          HI = h + r.bs; sumBS += r.bs; p.bs = r.bs; p.hi = HI;
+        }
+        pts.push(p);
+      } else if (Number.isFinite(r.is) && !last) {
+        pts.push({ name: r.name || `P${i}`, type: '중간점', is: r.is, h: HI - r.is, inter: true });
+      } else {
+        errors.push(`${r.name || i + 1 + '번째 행'}: 전시 또는 중간시를 입력하세요.`); break;
+      }
+    }
+    if (errors.length) return { errors };
+
+    const end = pts[pts.length - 1];
+    const w = end.h - Hend; // 폐합오차 (m)
+    const useDist = haveDist && cum > 0;
+    const total = useDist ? cum : setups;
+    let lastCorr = 0;
+    for (const p of pts) {
+      if (p.inter) p.corr = lastCorr; // 중간점은 직전 이기점의 보정량을 따름
+      else { p.corr = total ? -w * (useDist ? p.cum : p.setups) / total : 0; lastCorr = p.corr; }
+      p.hAdj = p.h + p.corr;
+    }
+    const Lkm = useDist ? cum / 1000 : NaN;
+    const allow = Number.isFinite(Lkm) && Number.isFinite(num(opt.k)) ? num(opt.k) * Math.sqrt(Lkm) : NaN; // mm
+    return {
+      errors: [], pts, w, wmm: w * 1000, sumBS, sumFS, check: sumBS - sumFS, checkDiff: (sumBS - sumFS) - (end.h - H0),
+      Hend, totalDist: useDist ? cum : NaN, setups, basis: useDist ? '거리 비례' : '측점 수 비례', allow,
+      ok: Number.isFinite(allow) ? Math.abs(w * 1000) <= allow + 1e-9 : null,
+    };
+  }
+
+  // ───────── 트래버스 ─────────
+  // 관측각 β: 각 측점에서 후시점 → 전시점 시계방향 각(우회각). α_전 = α_후 + 180 + β
+  // closed: stations[i] = {name, angle, dist(i→i+1)}, az0 = 첫 변(P1→P2) 방위각
+  // link: stations[0]=A ... stations[last]=B, az0 = A→후시기준점, azEnd = B→전시기준점
+  function traverse(inp) {
+    const errors = [];
+    const fmt = inp.fmt || 'dms';
+    const S = inp.stations.map(s => ({ name: (s.name || '').trim(), beta: parseAngle(s.angle, fmt), dist: num(s.dist), rawA: s.angle }))
+      .filter(s => s.name || Number.isFinite(s.beta) || Number.isFinite(s.dist));
+    const closed = inp.type === 'closed';
+    const X0 = num(inp.start.x), Y0 = num(inp.start.y);
+    const az0 = parseAngle(inp.az0, fmt);
+    if (!Number.isFinite(X0) || !Number.isFinite(Y0)) errors.push('시작점 좌표(X, Y)를 입력하세요.');
+    if (!Number.isFinite(az0)) errors.push(closed ? '첫 변의 방위각을 입력하세요.' : '시작 기준 방위각을 입력하세요.');
+    let XB, YB, azEnd;
+    if (!closed) {
+      XB = num(inp.end.x); YB = num(inp.end.y); azEnd = parseAngle(inp.azEnd, fmt);
+      if (!Number.isFinite(XB) || !Number.isFinite(YB)) errors.push('종점 좌표(X, Y)를 입력하세요.');
+      if (!Number.isFinite(azEnd)) errors.push('종점 기준 방위각을 입력하세요.');
+    }
+    const n = S.length;
+    if (closed && n < 3) errors.push('폐합 트래버스는 측점이 3개 이상 필요합니다.');
+    if (!closed && n < 2) errors.push('결합 트래버스는 시작점과 종점을 포함해 2개 이상 필요합니다.');
+    S.forEach((s, i) => {
+      const nm = s.name || `${i + 1}번째 측점`;
+      if (!Number.isFinite(s.beta)) errors.push(`${nm}: 관측각을 확인하세요.`);
+      const needDist = closed || i < n - 1;
+      if (needDist && !(s.dist > 0)) errors.push(`${nm}: 다음 측점까지 거리를 입력하세요.`);
+    });
+    if (errors.length) return { errors };
+
+    const sides = closed ? n : n - 1;
+    const propagate = betas => {
+      const az = [];
+      if (closed) {
+        az[0] = norm360(az0);
+        for (let i = 1; i < n; i++) az[i] = norm360(az[i - 1] + 180 + betas[i]);
+        return { az, closing: norm360(az[n - 1] + 180 + betas[0]) };
+      }
+      az[0] = norm360(az0 + betas[0]);
+      for (let i = 1; i < sides; i++) az[i] = norm360(az[i - 1] + 180 + betas[i]);
+      return { az, closing: norm360(az[sides - 1] + 180 + betas[n - 1]) };
+    };
+    const betas = S.map(s => s.beta);
+    const first = propagate(betas);
+    const target = closed ? norm360(az0) : norm360(azEnd);
+    const wA = norm180(first.closing - target); // 각 폐합오차 (deg)
+    const cA = -wA / n;
+    const betasAdj = betas.map(b => b + cA);
+    const { az } = propagate(betasAdj);
+
+    const L = [], dX = [], dY = [];
+    for (let i = 0; i < sides; i++) {
+      L[i] = S[i].dist;
+      dX[i] = L[i] * Math.cos(az[i] * RAD);
+      dY[i] = L[i] * Math.sin(az[i] * RAD);
+    }
+    const sum = a => a.reduce((p, c) => p + c, 0);
+    const SL = sum(L);
+    const fx = sum(dX) - (closed ? 0 : XB - X0);
+    const fy = sum(dY) - (closed ? 0 : YB - Y0);
+    const f = Math.hypot(fx, fy);
+    const method = inp.method === 'transit' ? 'transit' : 'compass';
+    const SaX = sum(dX.map(Math.abs)), SaY = sum(dY.map(Math.abs));
+    const cX = [], cY = [];
+    for (let i = 0; i < sides; i++) {
+      if (method === 'transit') {
+        cX[i] = SaX ? -fx * Math.abs(dX[i]) / SaX : 0;
+        cY[i] = SaY ? -fy * Math.abs(dY[i]) / SaY : 0;
+      } else {
+        cX[i] = -fx * L[i] / SL;
+        cY[i] = -fy * L[i] / SL;
+      }
+    }
+    const pts = [{ name: S[0].name || (closed ? 'P1' : 'A'), x: X0, y: Y0 }];
+    let x = X0, y = Y0;
+    for (let i = 0; i < sides; i++) {
+      x += dX[i] + cX[i]; y += dY[i] + cY[i];
+      const j = (i + 1) % n;
+      if (closed && j === 0) break;
+      pts.push({ name: S[j].name || (closed ? `P${j + 1}` : j === n - 1 ? 'B' : `P${j}`), x, y });
+    }
+    let area = NaN;
+    if (closed) {
+      let a = 0;
+      for (let i = 0; i < n; i++) { const p = pts[i], q = pts[(i + 1) % n]; a += p.x * q.y - q.x * p.y; }
+      area = Math.abs(a) / 2;
+    }
+    const kA = num(inp.kAngle);
+    const allowA = Number.isFinite(kA) ? kA * Math.sqrt(n) : NaN; // 초
+    const ratio = f > 0 ? SL / f : Infinity;
+    const lim = num(inp.ratioLimit);
+    const sumBeta = sum(betas);
+    const theo = closed ? [(n - 2) * 180, (n + 2) * 180].reduce((a, b) => Math.abs(sumBeta - a) < Math.abs(sumBeta - b) ? a : b) : NaN;
+    return {
+      errors: [], closed, n, sides, method,
+      stations: S.map((s, i) => ({ name: pts[i] ? pts[i].name : s.name, beta: s.beta, betaAdj: betasAdj[i] })),
+      sidesT: Array.from({ length: sides }, (_, i) => ({
+        from: pts[i].name, to: closed ? pts[(i + 1) % n].name : pts[i + 1].name,
+        az: az[i], L: L[i], dX: dX[i], dY: dY[i], cX: cX[i], cY: cY[i],
+      })),
+      pts, wA, cA, allowA, angleOk: Number.isFinite(allowA) ? Math.abs(wA * 3600) <= allowA + 1e-9 : null,
+      sumBeta, theo, fx, fy, f, SL, ratio, ratioOk: Number.isFinite(lim) && lim > 0 ? ratio >= lim : null, area,
+      endCheck: closed ? null : { x: XB, y: YB },
+    };
+  }
+
+  function inverse(a, b) {
+    const dx = num(b.x) - num(a.x), dy = num(b.y) - num(a.y);
+    if (![dx, dy].every(Number.isFinite)) return null;
+    return { dx, dy, dist: Math.hypot(dx, dy), az: norm360(Math.atan2(dy, dx) / RAD) };
+  }
+
+  // ───────── 좌표변환 ─────────
+  // rows: [{name, x, y, tx, ty, off}]  (tx, ty = 목표 좌표계 좌표, 공통점에만)
+  // mode 'origin': {p1, p2, axis:'X'|'Y'}  1번점 → (0,0), 2번점 방향을 +X(북) 또는 +Y(동) 축으로
+  // mode 'move'  : {p1, p2, X1, Y1, dirMode:'az'|'pt', az, X2, Y2, fmt}  1번점 → (X1,Y1), 1→2 방향을 지정 방위각으로
+  // mode 'fit'   : {method:'helmert'|'affine', distribute:bool}  공통점 4~20점 최소제곱 변환
+  function transform(rows, o) {
+    const errors = [];
+    const P = rows.map((r, i) => ({ i, name: (r.name || '').trim() || `#${i + 1}`, x: num(r.x), y: num(r.y), z: num(r.z), tx: num(r.tx), ty: num(r.ty), off: !!r.off }))
+      .filter(p => Number.isFinite(p.x) && Number.isFinite(p.y));
+    rows.forEach((r, i) => {
+      const any = ['name', 'x', 'y'].some(k => String(r[k] ?? '').trim());
+      if (any && !(Number.isFinite(num(r.x)) && Number.isFinite(num(r.y)))) errors.push(`${(r.name || '').trim() || i + 1 + '번째 행'}: X, Y 좌표를 확인하세요.`);
+    });
+    if (!P.length) errors.push('좌표가 있는 점을 입력하세요.');
+    if (errors.length) return { errors };
+    const azim = (dx, dy) => norm360(Math.atan2(dy, dx) / RAD);
+
+    if (o.mode !== 'fit') {
+      const a = P.find(p => p.i === +o.p1), b = P.find(p => p.i === +o.p2);
+      if (!a || !b) return { errors: ['1번점과 2번점을 선택하세요.'] };
+      if (a === b) return { errors: ['1번점과 2번점은 서로 다른 점이어야 합니다.'] };
+      const d12 = Math.hypot(b.x - a.x, b.y - a.y);
+      if (!(d12 > 0)) return { errors: ['1번점과 2번점의 좌표가 같습니다.'] };
+      const az12 = azim(b.x - a.x, b.y - a.y);
+      let T = [0, 0], target, dTarget = NaN;
+      if (o.mode === 'origin') target = o.axis === 'Y' ? 90 : 0;
+      else {
+        T = [num(o.X1), num(o.Y1)];
+        if (!T.every(Number.isFinite)) errors.push('1번점의 새 좌표(X, Y)를 입력하세요.');
+        if (o.dirMode === 'pt') {
+          const X2 = num(o.X2), Y2 = num(o.Y2);
+          if (![X2, Y2].every(Number.isFinite)) errors.push('2번점의 새 좌표(X, Y)를 입력하세요.');
+          else { dTarget = Math.hypot(X2 - T[0], Y2 - T[1]); if (!(dTarget > 0)) errors.push('1번점과 2번점의 새 좌표가 같습니다.'); target = azim(X2 - T[0], Y2 - T[1]); }
+        } else {
+          target = parseAngle(o.az, o.fmt || 'dms');
+          if (!Number.isFinite(target)) errors.push('2번점 방향의 새 방위각을 입력하세요.');
+        }
+        if (errors.length) return { errors };
+      }
+      const th = norm180(target - az12), c = Math.cos(th * RAD), s = Math.sin(th * RAD);
+      const out = P.map(p => {
+        const dx = p.x - a.x, dy = p.y - a.y;
+        return { i: p.i, name: p.name, x: p.x, y: p.y, z: p.z, Z: p.z, X: T[0] + dx * c - dy * s, Y: T[1] + dx * s + dy * c, role: p === a ? '1번점' : p === b ? '2번점' : '' };
+      });
+      return { errors: [], mode: o.mode, out, params: { theta: th, az12, target, d12, dTarget, T } };
+    }
+
+    const C = P.filter(p => Number.isFinite(p.tx) && Number.isFinite(p.ty));
+    const U = C.filter(p => !p.off);
+    if (C.length > 20) errors.push(`공통점은 최대 20점까지입니다. (현재 ${C.length}점)`);
+    if (U.length < 4) errors.push(`목표 좌표가 있는 공통점이 4점 이상 필요합니다. (현재 사용 ${U.length}점)`);
+    if (errors.length) return { errors };
+    const n = U.length, mean = k => U.reduce((t, p) => t + p[k], 0) / n;
+    const mx = mean('x'), my = mean('y'), mX = mean('tx'), mY = mean('ty');
+    let f, params;
+    const helmert = o.method !== 'affine';
+    if (helmert) {
+      let S = 0, A = 0, B = 0;
+      for (const p of U) { const x = p.x - mx, y = p.y - my, X = p.tx - mX, Y = p.ty - mY; S += x * x + y * y; A += x * X + y * Y; B += x * Y - y * X; }
+      if (!(S > 0)) return { errors: ['공통점들이 한 점에 모여 있어 변환할 수 없습니다.'] };
+      const a = A / S, b = B / S;
+      f = p => { const x = p.x - mx, y = p.y - my; return [mX + a * x - b * y, mY + b * x + a * y]; };
+      params = { a, b, c: mX - a * mx + b * my, d: mY - b * mx - a * my, scale: Math.hypot(a, b), theta: Math.atan2(b, a) / RAD, u: 4 };
+    } else {
+      let xx = 0, xy = 0, yy = 0, xX = 0, yX = 0, xY = 0, yY = 0;
+      for (const p of U) { const x = p.x - mx, y = p.y - my, X = p.tx - mX, Y = p.ty - mY; xx += x * x; xy += x * y; yy += y * y; xX += x * X; yX += y * X; xY += x * Y; yY += y * Y; }
+      const det = xx * yy - xy * xy;
+      if (!(Math.abs(det) > 1e-12 * (xx * yy || 1))) return { errors: ['공통점들이 한 직선 위에 있어 부정형 변환을 할 수 없습니다.'] };
+      const a1 = (yy * xX - xy * yX) / det, a2 = (xx * yX - xy * xX) / det, b1 = (yy * xY - xy * yY) / det, b2 = (xx * yY - xy * xY) / det;
+      f = p => { const x = p.x - mx, y = p.y - my; return [mX + a1 * x + a2 * y, mY + b1 * x + b2 * y]; };
+      params = { a1, a2, b1, b2, c: mX - a1 * mx - a2 * my, d: mY - b1 * mx - b2 * my, scaleX: Math.hypot(a1, b1), scaleY: Math.hypot(a2, b2), theta: Math.atan2(b1, a1) / RAD, u: 6 };
+    }
+    const res = C.map(p => { const [X, Y] = f(p); return { p, vx: p.tx - X, vy: p.ty - Y }; });
+    const used = res.filter(r => !r.p.off);
+    const dof = 2 * n - params.u;
+    const s0 = dof > 0 ? Math.sqrt(used.reduce((t, r) => t + r.vx * r.vx + r.vy * r.vy, 0) / dof) : NaN;
+    const resid = new Map(res.map(r => [r.p, r]));
+    const out = P.map(p => {
+      let [X, Y] = f(p); const r = resid.get(p);
+      let cx = 0, cy = 0;
+      if (o.distribute) {
+        if (r && !p.off) { cx = r.vx; cy = r.vy; }
+        else {
+          let W = 0, sx = 0, sy = 0, hit = null;
+          for (const u of used) { const d2 = (p.x - u.p.x) ** 2 + (p.y - u.p.y) ** 2; if (d2 < 1e-12) { hit = u; break; } const w = 1 / d2; W += w; sx += w * u.vx; sy += w * u.vy; }
+          if (hit) { cx = hit.vx; cy = hit.vy; } else { cx = sx / W; cy = sy / W; }
+        }
+      }
+      return { i: p.i, name: p.name, x: p.x, y: p.y, X: X + cx, Y: Y + cy, cx, cy, role: r ? (p.off ? '공통점(제외)' : '공통점') : '',
+        vx: r ? r.vx : NaN, vy: r ? r.vy : NaN, v: r ? Math.hypot(r.vx, r.vy) : NaN, off: p.off, common: !!r };
+    });
+    return { errors: [], mode: 'fit', method: helmert ? 'helmert' : 'affine', out, params, s0, dof, nUsed: n, nCommon: C.length, distribute: !!o.distribute };
+  }
+
+  // ───────── 3차원 좌표변환 (7변수 헬머트, Horn 쿼터니언 최소제곱) ─────────
+  function maxEigVec4(A) {
+    const n = 4, a = A.map(r => r.slice()), V = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+    for (let sweep = 0; sweep < 100; sweep++) {
+      let off = 0, diag = 0;
+      for (let p = 0; p < n; p++) { diag += a[p][p] ** 2; for (let q = p + 1; q < n; q++) off += a[p][q] ** 2; }
+      if (off <= 1e-30 * (diag || 1)) break;
+      for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+        if (a[p][q] === 0) continue;
+        const th = (a[q][q] - a[p][p]) / (2 * a[p][q]);
+        const tt = (th >= 0 ? 1 : -1) / (Math.abs(th) + Math.sqrt(th * th + 1));
+        const c = 1 / Math.sqrt(tt * tt + 1), s = tt * c;
+        for (let k = 0; k < n; k++) { const x = a[k][p], y = a[k][q]; a[k][p] = c * x - s * y; a[k][q] = s * x + c * y; }
+        for (let k = 0; k < n; k++) { const x = a[p][k], y = a[q][k]; a[p][k] = c * x - s * y; a[q][k] = s * x + c * y; }
+        for (let k = 0; k < n; k++) { const x = V[k][p], y = V[k][q]; V[k][p] = c * x - s * y; V[k][q] = s * x + c * y; }
+      }
+    }
+    let b = 0; for (let i = 1; i < n; i++) if (a[i][i] > a[b][b]) b = i;
+    return V.map(r => r[b]);
+  }
+  // srcRows/tgtRows: [{name,x,y,z}], pairs: [{s: 원 점명, t: 목표 점명, off}], o: {scaleFixed, distribute}
+  function transform3d(srcRows, tgtRows, pairs, o = {}) {
+    const errors = [];
+    const parse = rows => rows.map((r, i) => ({ i, name: (r.name || '').trim(), x: num(r.x), y: num(r.y), z: num(r.z) }));
+    const ok = p => [p.x, p.y, p.z].every(Number.isFinite);
+    const S = parse(srcRows), T = parse(tgtRows);
+    S.forEach((p, i) => { const r = srcRows[i]; if (['name', 'x', 'y', 'z'].some(k => String(r[k] ?? '').trim()) && !ok(p)) errors.push(`원 좌표 ${p.name || i + 1 + '번째 행'}: X, Y, Z를 확인하세요.`); });
+    const Sv = S.filter(ok), Tv = T.filter(ok);
+    if (!Sv.length) errors.push('원 좌표(파일 1)를 입력하세요.');
+    if (!Tv.length) errors.push('목표 좌표(파일 2)를 입력하세요.');
+    const PR = [], seenS = new Set(), seenT = new Set();
+    pairs.forEach((pr, k) => {
+      if (!pr.s && !pr.t) return;
+      const a = Sv.find(p => p.name === pr.s), b = Tv.find(p => p.name === pr.t);
+      if (!a) { errors.push(`대응점 ${k + 1}: 원 좌표에서 '${pr.s || '(선택 안 됨)'}' 점을 찾을 수 없습니다.`); return; }
+      if (!b) { errors.push(`대응점 ${k + 1}: 목표 좌표에서 '${pr.t || '(선택 안 됨)'}' 점을 찾을 수 없습니다.`); return; }
+      if (seenS.has(a)) errors.push(`원 좌표 ${a.name}이(가) 두 번 대응되었습니다.`);
+      if (seenT.has(b)) errors.push(`목표 좌표 ${b.name}이(가) 두 번 대응되었습니다.`);
+      seenS.add(a); seenT.add(b); PR.push({ k, a, b, off: !!pr.off });
+    });
+    if (PR.length > 20) errors.push(`대응점은 최대 20점까지입니다. (현재 ${PR.length}점)`);
+    const U = PR.filter(p => !p.off);
+    if (U.length < 4) errors.push(`사용하는 대응점이 4점 이상 필요합니다. (현재 ${U.length}점)`);
+    if (errors.length) return { errors };
+    const n = U.length, avg = (sel, k) => U.reduce((t, p) => t + p[sel][k], 0) / n;
+    const ca = ['x', 'y', 'z'].map(k => avg('a', k)), cb = ['x', 'y', 'z'].map(k => avg('b', k));
+    const M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; let SA = 0, SB = 0;
+    for (const p of U) {
+      const A = [p.a.x - ca[0], p.a.y - ca[1], p.a.z - ca[2]], B = [p.b.x - cb[0], p.b.y - cb[1], p.b.z - cb[2]];
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) M[i][j] += A[i] * B[j];
+      SA += A[0] ** 2 + A[1] ** 2 + A[2] ** 2; SB += B[0] ** 2 + B[1] ** 2 + B[2] ** 2;
+    }
+    if (!(SA > 0)) return { errors: ['대응점들이 한 점에 모여 있어 변환할 수 없습니다.'] };
+    const [[Sxx, Sxy, Sxz], [Syx, Syy, Syz], [Szx, Szy, Szz]] = M;
+    const N = [[Sxx + Syy + Szz, Syz - Szy, Szx - Sxz, Sxy - Syx],
+      [Syz - Szy, Sxx - Syy - Szz, Sxy + Syx, Szx + Sxz],
+      [Szx - Sxz, Sxy + Syx, -Sxx + Syy - Szz, Syz + Szy],
+      [Sxy - Syx, Szx + Sxz, Syz + Szy, -Sxx - Syy + Szz]];
+    const [q0, q1, q2, q3] = maxEigVec4(N);
+    const R = [[q0 * q0 + q1 * q1 - q2 * q2 - q3 * q3, 2 * (q1 * q2 - q0 * q3), 2 * (q1 * q3 + q0 * q2)],
+      [2 * (q2 * q1 + q0 * q3), q0 * q0 - q1 * q1 + q2 * q2 - q3 * q3, 2 * (q2 * q3 - q0 * q1)],
+      [2 * (q3 * q1 - q0 * q2), 2 * (q3 * q2 + q0 * q1), q0 * q0 - q1 * q1 - q2 * q2 + q3 * q3]];
+    const rot = v => [0, 1, 2].map(i => R[i][0] * v[0] + R[i][1] * v[1] + R[i][2] * v[2]);
+    let s = 1;
+    if (!o.scaleFixed) { let num_ = 0; for (const p of U) { const RA = rot([p.a.x - ca[0], p.a.y - ca[1], p.a.z - ca[2]]); num_ += RA[0] * (p.b.x - cb[0]) + RA[1] * (p.b.y - cb[1]) + RA[2] * (p.b.z - cb[2]); } s = num_ / SA; }
+    const f = p => { const r = rot([p.x - ca[0], p.y - ca[1], p.z - ca[2]]); return [cb[0] + s * r[0], cb[1] + s * r[1], cb[2] + s * r[2]]; };
+    const t0 = f({ x: 0, y: 0, z: 0 });
+    const res = PR.map(p => { const F = f(p.a); const vx = p.b.x - F[0], vy = p.b.y - F[1], vz = p.b.z - F[2];
+      return { k: p.k, src: p.a, s: p.a.name, t: p.b.name, vx, vy, vz, vh: Math.hypot(vx, vy), v: Math.hypot(vx, vy, vz), off: p.off }; });
+    const used = res.filter(r => !r.off);
+    const u = o.scaleFixed ? 6 : 7, dof = 3 * n - u;
+    const s0 = dof > 0 ? Math.sqrt(used.reduce((a, r) => a + r.v * r.v, 0) / dof) : NaN;
+    const bySrc = new Map(res.map(r => [r.src, r]));
+    const out = Sv.map(p => {
+      const F = f(p), r = bySrc.get(p); let c = [0, 0, 0];
+      if (o.distribute) {
+        if (r && !r.off) c = [r.vx, r.vy, r.vz];
+        else {
+          let W = 0, acc = [0, 0, 0], hit = null;
+          for (const u_ of used) { const d2 = (p.x - u_.src.x) ** 2 + (p.y - u_.src.y) ** 2; if (d2 < 1e-12) { hit = u_; break; } const w = 1 / d2; W += w; acc[0] += w * u_.vx; acc[1] += w * u_.vy; acc[2] += w * u_.vz; }
+          c = hit ? [hit.vx, hit.vy, hit.vz] : acc.map(x => x / W);
+        }
+      }
+      return { i: p.i, name: p.name || `#${p.i + 1}`, x: p.x, y: p.y, z: p.z, X: F[0] + c[0], Y: F[1] + c[1], Z: F[2] + c[2], cx: c[0], cy: c[1], cz: c[2],
+        role: r ? (r.off ? '대응점(삭제)' : '대응점') : '', pair: r ? r.t : '', off: r ? r.off : false };
+    });
+    const omega = Math.atan2(R[2][1], R[2][2]) / RAD, phi = -Math.asin(Math.max(-1, Math.min(1, R[2][0]))) / RAD, kappa = Math.atan2(R[1][0], R[0][0]) / RAD;
+    return { errors: [], out, res, s0, dof, nUsed: n, nPairs: PR.length, distribute: !!o.distribute, scaleFixed: !!o.scaleFixed,
+      params: { s, ppm: (s - 1) * 1e6, R, omega, phi, kappa, tx: t0[0], ty: t0[1], tz: t0[2], u } };
+  }
+
+  return { parseAngle, formatDMS, fmtSec, norm360, norm180, leveling, traverse, inverse, transform, transform3d };
+})();
+
+
+</script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f3 = v => Number.isFinite(v) ? v.toFixed(3) : '-';
+const f4 = v => Number.isFinite(v) ? v.toFixed(4) : '-';
+const sg = (v, d) => Number.isFinite(v) ? (v >= 0 ? '+' : '') + v.toFixed(d) : '-';
+const KEY = 'survey-fieldbook-v1';
+
+const SAMPLE = {
+  lv: { mode: 'link', H0: '50.000', H1: '49.750', k: '10', rows: [
+    { name: 'BM1', bs: '1.425', fs: '', is: '', dist: '' },
+    { name: 'No.1', bs: '', fs: '', is: '2.010', dist: '' },
+    { name: 'TP1', bs: '1.632', fs: '0.876', is: '', dist: '80' },
+    { name: 'TP2', bs: '0.987', fs: '2.104', is: '', dist: '75' },
+    { name: 'BM2', bs: '', fs: '1.318', is: '', dist: '90' } ] },
+  tvclosed: { type: 'closed', X0: '1000.000', Y0: '1000.000', az0: '86.1109', rows: [
+    { name: 'P1', angle: '101.0702', dist: '150.333' }, { name: 'P2', angle: '118.3530', dist: '143.192' },
+    { name: 'P3', angle: '105.2740', dist: '170.281' }, { name: 'P4', angle: '99.5722', dist: '156.205' },
+    { name: 'P5', angle: '114.5227', dist: '155.249' } ] },
+  tvlink: { type: 'link', X0: '1800.000', Y0: '1600.000', az0: '333.2606', X1: '1700.000', Y1: '2200.000', az1: '36.5212', rows: [
+    { name: 'A', angle: '135.0008', dist: '158.120' }, { name: 'T1', angle: '136.3245', dist: '165.522' },
+    { name: 'T2', angle: '225.3431', dist: '170.880' }, { name: 'T3', angle: '182.3833', dist: '152.309' },
+    { name: 'B', angle: '103.4010', dist: '' } ] },
+  ct: { rows: [{"name":"P1","x":"0.034","y":"178.766","z":"26.233"},{"name":"P2","x":"18.061","y":"344.176","z":"28.171"},{"name":"P3","x":"206.996","y":"187.005","z":"29.445"},{"name":"P4","x":"112.649","y":"87.409","z":"34.272"},{"name":"P5","x":"56.248","y":"152.117","z":"31.762"},{"name":"P6","x":"330.681","y":"153.057","z":"21.694"},{"name":"P7","x":"87.029","y":"294.106","z":"31.847"},{"name":"P8","x":"221.800","y":"191.497","z":"24.696"},{"name":"P9","x":"123.134","y":"318.487","z":"20.232"},{"name":"P10","x":"77.243","y":"230.397","z":"34.262"},{"name":"P11","x":"5.412","y":"153.671","z":"37.740"},{"name":"P12","x":"208.844","y":"38.760","z":"32.212"}] },
+  ct2: { rows: [{"name":"P1","x":"547897.104","y":"203146.555","z":"41.548"},{"name":"P2","x":"547816.477","y":"203292.119","z":"43.495"},{"name":"P3","x":"548061.479","y":"203272.591","z":"44.762"},{"name":"P4","x":"548041.792","y":"203136.822","z":"49.585"},{"name":"P5","x":"547958.438","y":"203157.156","z":"47.074"},{"name":"P6","x":"548182.115","y":"203316.151","z":"37.013"},{"name":"P7","x":"547901.706","y":"203290.960","z":"47.167"},{"name":"P8","x":"548070.986","y":"203284.794","z":"40.018"}] },
+};
+const blankLv = () => ({ name: '', bs: '', fs: '', is: '', dist: '' });
+const blankTv = () => ({ name: '', angle: '', dist: '' });
+let st = {
+  tab: 'level',
+  lv: JSON.parse(JSON.stringify(SAMPLE.lv)),
+  tv: { ...JSON.parse(JSON.stringify(SAMPLE.tvclosed)), method: 'compass', fmt: 'dms', k: '10', N: '5000', X1: '', Y1: '', az1: '' },
+  inv: { X1: '', Y1: '', X2: '', Y2: '' },
+  ct: { mode: '3d', p1: 0, p2: 1, axis: 'X', X1: '', Y1: '', dirMode: 'az', az: '', X2: '', Y2: '', scale: 'free', dist: 'on', tol: '30',
+    rows: JSON.parse(JSON.stringify(SAMPLE.ct.rows)), pairs: SAMPLE.ct2.rows.map(r => ({ s: r.name, t: r.name, off: false })) },
+  ct2: { rows: JSON.parse(JSON.stringify(SAMPLE.ct2.rows)) },
+};
+const CT0 = st.ct, CT20 = st.ct2;
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.lv && s.tv) st = { ...st, ...s, ct: { ...CT0, ...(s.ct || {}) }, ct2: s.ct2 || CT20 }; } catch (e) {}
+if (!['origin', 'move', '3d'].includes(st.ct.mode)) st.ct.mode = '3d';
+if (!Array.isArray(st.ct.pairs)) st.ct.pairs = [];
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+
+// ── 공통: 세그먼트 버튼, 입력 바인딩
+function seg(id, get, set) {
+  const el = $(id);
+  const paint = () => el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === get())));
+  el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; set(b.dataset.v); paint(); update(); });
+  paint(); return paint;
+}
+function bind(id, obj, key) {
+  const el = $(id); el.value = obj()[key] ?? '';
+  el.addEventListener('input', () => { obj()[key] = el.value; update(); });
+  return () => { el.value = obj()[key] ?? ''; };
+}
+
+// ── 야장 행 렌더링
+const COLS = { lv: ['name', 'bs', 'fs', 'is', 'dist'], tv: ['name', 'angle', 'dist'], ct: ['name', 'x', 'y', 'z'], ct2: ['name', 'x', 'y', 'z'] };
+const blank = kind => Object.fromEntries(COLS[kind].map(c => [c, '']));
+function renderRows(kind) {
+  const rows = st[kind].rows, body = $({ lv: '#lvRows', tv: '#tvRows', ct: '#ctRows', ct2: '#ct2Rows' }[kind]);
+  body.innerHTML = rows.map((r, i) => '<tr>' + COLS[kind].map(c =>
+    `<td><input data-k="${kind}" data-i="${i}" data-c="${c}" value="${esc(r[c])}" ${c === 'name' ? 'autocapitalize="characters"' : 'inputmode="decimal"'} aria-label="${c}"></td>`).join('') +
+    `<td><button class="x" data-del="${kind}" data-i="${i}" aria-label="행 삭제">×</button></td></tr>`).join('');
+}
+document.addEventListener('input', e => {
+  const t = e.target; if (!t.dataset || !t.dataset.k) return;
+  st[t.dataset.k].rows[+t.dataset.i][t.dataset.c] = t.value; update();
+});
+document.addEventListener('keydown', e => { // Enter로 다음 칸 이동
+  const t = e.target; if (e.key !== 'Enter' || !t.dataset || !t.dataset.k) return;
+  e.preventDefault();
+  const all = [...document.querySelectorAll(`input[data-k="${t.dataset.k}"]`)];
+  const nx = all[all.indexOf(t) + 1];
+  if (nx) nx.focus(); else { addRow(t.dataset.k); const a2 = document.querySelectorAll(`input[data-k="${t.dataset.k}"]`); a2[all.length].focus(); }
+});
+function addRow(kind) { st[kind].rows.push(blank(kind)); renderRows(kind); update(); }
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.add) addRow(b.dataset.add);
+  if (b.dataset.del) { st[b.dataset.del].rows.splice(+b.dataset.i, 1); if (!st[b.dataset.del].rows.length) st[b.dataset.del].rows.push(blank(b.dataset.del)); renderRows(b.dataset.del); update(); }
+  if (b.dataset.sample === 'lv') { st.lv = JSON.parse(JSON.stringify(SAMPLE.lv)); refreshAll(); }
+  if (b.dataset.sample === 'tv') { const s = SAMPLE[st.tv.type === 'link' ? 'tvlink' : 'tvclosed']; st.tv = { ...st.tv, X1: '', Y1: '', az1: '', ...JSON.parse(JSON.stringify(s)), fmt: 'dms' }; refreshAll(); }
+  if (b.dataset.clear === 'lv') { st.lv = { ...st.lv, H0: '', H1: '', rows: [blankLv(), blankLv(), blankLv()] }; refreshAll(); }
+  if (b.dataset.clear === 'tv') { st.tv = { ...st.tv, X0: '', Y0: '', az0: '', X1: '', Y1: '', az1: '', rows: [blankTv(), blankTv(), blankTv()] }; refreshAll(); }
+  if (b.dataset.sample === 'ct') { st.ct.rows = JSON.parse(JSON.stringify(SAMPLE.ct.rows)); st.ct2.rows = JSON.parse(JSON.stringify(SAMPLE.ct2.rows)); st.ct.pairs = []; syncPairs(); refreshAll(); }
+  if (b.dataset.clear === 'ct') { st.ct = { ...st.ct, X1: '', Y1: '', az: '', X2: '', Y2: '', rows: [blank('ct'), blank('ct'), blank('ct')] }; refreshAll(); }
+  if (b.dataset.clear === 'ct2') { st.ct2.rows = [blank('ct2'), blank('ct2'), blank('ct2')]; refreshAll(); }
+  if (b.dataset.copy) copy(b);
+});
+
+// ── 복사 (다운로드는 막혀 있으므로 클립보드로 내보내기)
+let lastCSV = {};
+async function copy(b) {
+  const text = lastCSV[b.dataset.copy] || ''; const note = b.nextElementSibling;
+  try { await navigator.clipboard.writeText(text); note.textContent = '복사됨. 엑셀에 붙여넣기 하세요.'; }
+  catch (e) { note.innerHTML = ''; const ta = document.createElement('textarea'); ta.className = 'cp'; ta.value = text; note.appendChild(ta); ta.select(); }
+}
+const toCSV = rows => rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',')).join('\n');
+const errBox = es => `<div class="err">${es.map(x => `<p>${esc(x)}</p>`).join('')}</div>`;
+const tag = (ok, y, n) => ok === null ? '' : `<span class="tag ${ok ? '' : 'no'}">${ok ? y : n}</span>`;
+
+// ── 수준측량 결과
+function renderLevel() {
+  const v = st.lv;
+  $('#lvEndWrap').style.display = v.mode === 'closed' ? 'none' : '';
+  const r = Survey.leveling(v.rows, { mode: v.mode, startH: v.H0, endH: v.H1, k: v.k });
+  const out = $('#lvOut');
+  if (r.errors.length) { out.innerHTML = errBox(r.errors); return; }
+  lastCSV.lv = toCSV([['측점', '구분', '후시', '전시', '중간시', '기계고', '계산표고', '보정량', '조정표고'],
+    ...r.pts.map(p => [p.name, p.type, f3(p.bs), f3(p.fs), f3(p.is), f3(p.hi), f4(p.h), f4(p.corr), f4(p.hAdj)])]);
+  out.innerHTML = `<div class="res"><h3 style="margin-top:0">조정 결과</h3><div class="big">
+    <div><small>폐합오차</small><b>${sg(r.wmm, 1)} mm</b>${tag(r.ok, '허용 범위 내', '허용 초과')}</div>
+    <div><small>허용오차 (k√L)</small><b>${Number.isFinite(r.allow) ? '±' + r.allow.toFixed(1) + ' mm' : '거리 필요'}</b></div>
+    <div><small>노선 거리 / 기계 설치</small><b>${Number.isFinite(r.totalDist) ? (r.totalDist / 1000).toFixed(3) + ' km' : '-'} · ${r.setups}회</b></div></div>
+    <table class="out sum" style="margin-top:12px"><tbody>
+    <tr><td>ΣBS − ΣFS (검산)</td><td>${f3(r.sumBS)} − ${f3(r.sumFS)} = ${sg(r.check, 3)} m ${Math.abs(r.checkDiff) < 1e-6 ? '✓' : '✗'}</td></tr>
+    <tr><td>계산 종점 표고 / 기지 표고</td><td>${f4(r.pts[r.pts.length - 1].h)} / ${f4(r.Hend)} m</td></tr>
+    <tr><td>보정 방법</td><td>${r.basis} 배분 (중간점은 직전 이기점 보정량 적용)</td></tr></tbody></table>
+    <div class="scroll"><table class="out" style="margin-top:12px"><thead><tr><th>측점</th><th>구분</th><th>기계고</th><th>계산표고</th><th>보정량(mm)</th><th>조정표고</th></tr></thead><tbody>
+    ${r.pts.map(p => `<tr><td>${esc(p.name)}</td><td>${p.type}</td><td>${f3(p.hi)}</td><td>${f4(p.h)}</td><td>${sg(p.corr * 1000, 1)}</td><td class="k">${f4(p.hAdj)}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="acts"><button class="btn" data-copy="lv">결과 복사 (CSV)</button><span class="copied"></span></div></div>`;
+}
+
+// ── 트래버스 결과
+let plotPts = null;
+function renderTraverse() {
+  const v = st.tv, closed = v.type === 'closed';
+  document.querySelectorAll('.lk').forEach(e => e.style.display = closed ? 'none' : '');
+  $('#tvAz0L').firstChild.textContent = closed ? '첫 변(P1→P2) 방위각' : '시작점 → 후시 기준점 방위각';
+  $('#tvHint').textContent = closed
+    ? '측점 표는 P1부터 순서대로 적고, 마지막 측점의 거리는 P1으로 돌아오는 변입니다. 첫 측점의 관측각은 각 폐합 검사에 쓰입니다.'
+    : '측점 표의 첫 행은 시작점(A), 마지막 행은 종점(B)입니다. 기준 방위각은 각 기지점에서 기준점을 바라본 방향이며, 기준점→기지점 방위각이 주어지면 180°를 더하거나 빼서 넣으세요.';
+  const r = Survey.traverse({ type: v.type, fmt: v.fmt, method: v.method, start: { x: v.X0, y: v.Y0 }, end: { x: v.X1, y: v.Y1 },
+    az0: v.az0, azEnd: v.az1, stations: v.rows, kAngle: v.k, ratioLimit: v.N });
+  const out = $('#tvOut');
+  if (r.errors.length) { out.innerHTML = errBox(r.errors); plotPts = null; return; }
+  const D = x => Survey.formatDMS(x);
+  lastCSV.tv = toCSV([['측점', 'X(m)', 'Y(m)'], ...r.pts.map(p => [p.name, p.x.toFixed(4), p.y.toFixed(4)]), [],
+    ['변', '방위각', '거리', 'ΔX', 'ΔY', 'X보정', 'Y보정'], ...r.sidesT.map(s => [`${s.from}-${s.to}`, D(s.az), s.L.toFixed(3), s.dX.toFixed(4), s.dY.toFixed(4), s.cX.toFixed(4), s.cY.toFixed(4)])]);
+  out.innerHTML = `<div class="res"><h3 style="margin-top:0">조정 결과 · ${closed ? '폐합' : '결합'} · ${r.method === 'compass' ? '컴퍼스' : '트랜싯'} 법칙</h3><div class="big">
+    <div><small>각 폐합오차</small><b>${Survey.fmtSec(r.wA)}</b>${tag(r.angleOk, '허용 범위 내', '허용 초과')}<small style="margin-top:4px">허용 ±${Number.isFinite(r.allowA) ? r.allowA.toFixed(1) + '″' : '-'} · 각당 보정 ${Survey.fmtSec(r.cA, 2)}</small></div>
+    <div><small>폐합비</small><b>${Number.isFinite(r.ratio) ? '1 / ' + Math.round(r.ratio).toLocaleString() : '오차 없음'}</b>${tag(r.ratioOk, '허용 범위 내', '허용 초과')}<small style="margin-top:4px">폐합오차 ${f4(r.f)} m · 총 거리 ${f3(r.SL)} m</small></div>
+    ${closed ? `<div><small>면적 (좌표법)</small><b>${r.area.toLocaleString(undefined, { maximumFractionDigits: 3 })} m²</b><small style="margin-top:4px">관측각 합 ${D(r.sumBeta)} (이론 ${r.theo}°)</small></div>` : ''}</div>
+    <div class="fig"><svg id="plot" role="img" aria-label="조정된 트래버스 도형"></svg></div>
+    <h3>조정 좌표</h3><div class="scroll"><table class="out"><thead><tr><th>측점</th><th>X (m)</th><th>Y (m)</th></tr></thead><tbody>
+    ${r.pts.map(p => `<tr><td>${esc(p.name)}</td><td class="k">${p.x.toFixed(4)}</td><td class="k">${p.y.toFixed(4)}</td></tr>`).join('')}</tbody></table></div>
+    <h3>각 조정</h3><div class="scroll"><table class="out"><thead><tr><th>측점</th><th>관측각</th><th>보정</th><th>조정각</th></tr></thead><tbody>
+    ${r.stations.map(s => `<tr><td>${esc(s.name)}</td><td>${D(s.beta)}</td><td>${Survey.fmtSec(r.cA, 2)}</td><td class="k">${D(s.betaAdj)}</td></tr>`).join('')}</tbody></table></div>
+    <h3>위거·경거 계산</h3><div class="scroll"><table class="out"><thead><tr><th>변</th><th>방위각</th><th>거리</th><th>위거 ΔX</th><th>경거 ΔY</th><th>X 보정</th><th>Y 보정</th></tr></thead><tbody>
+    ${r.sidesT.map(s => `<tr><td>${esc(s.from)}→${esc(s.to)}</td><td>${D(s.az)}</td><td>${f3(s.L)}</td><td>${f4(s.dX)}</td><td>${f4(s.dY)}</td><td>${sg(s.cX, 4)}</td><td>${sg(s.cY, 4)}</td></tr>`).join('')}
+    <tr><td>합계 오차</td><td></td><td>${f3(r.SL)}</td><td>${sg(r.fx, 4)}</td><td>${sg(r.fy, 4)}</td><td></td><td></td></tr></tbody></table></div>
+    <div class="acts"><button class="btn" data-copy="tv">결과 복사 (CSV)</button><span class="copied"></span></div></div>`;
+  plotPts = { pts: r.pts, closed };
+  ro.observe($('#plot')); drawPlot();
+}
+function drawPts(s, pts, poly) {
+  if (!s || !pts || !pts.length) return;
+  const W = s.clientWidth, H = s.clientHeight, pad = 34;
+  const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const sc = Math.min((W - 2 * pad) / Math.max(maxY - minY, 1e-6), (H - 2 * pad) / Math.max(maxX - minX, 1e-6));
+  const ox = (W - (maxY - minY) * sc) / 2, oy = (H - (maxX - minX) * sc) / 2;
+  const P = p => [ox + (p.y - minY) * sc, oy + (maxX - p.x) * sc];
+  const lab = pts.length <= 40;
+  let h = '';
+  if (poly) h += `<polyline points="${(poly === 'closed' ? [...pts, pts[0]] : poly === 'open' ? pts : poly).map(p => P(p).join(',')).join(' ')}" fill="${poly === 'closed' ? 'rgba(255,194,14,.22)' : 'none'}" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>`;
+  h += pts.map(p => { const [x, y] = P(p);
+    return (p.tri ? `<path d="M${x},${y - 9} L${x + 8},${y + 6} L${x - 8},${y + 6} Z" fill="${p.dim ? '#9aa1ab' : '#d7262b'}"/>` : `<circle cx="${x}" cy="${y}" r="5" fill="#ffc20e" stroke="currentColor" stroke-width="2"/>`) +
+      (lab ? `<text x="${x + 10}" y="${y - 8}" font-size="13" font-weight="600" fill="currentColor">${esc(p.name)}</text>` : ''); }).join('');
+  h += `<g transform="translate(${W - 26},28)"><path d="M0,-14 L6,4 L0,0 L-6,4 Z" fill="currentColor"/><text y="18" font-size="12" text-anchor="middle" fill="currentColor">N</text></g>`;
+  s.innerHTML = h;
+}
+function drawPlot() {
+  if (!plotPts) return;
+  const { pts, closed } = plotPts;
+  drawPts($('#plot'), pts.map((p, i) => ({ ...p, tri: i === 0 || (!closed && i === pts.length - 1) })), closed ? 'closed' : 'open');
+}
+let ctPlot = null;
+function drawCT() { if (ctPlot) drawPts($('#ctPlot'), ctPlot.pts, ctPlot.poly); }
+const ro = new ResizeObserver(() => { drawPlot(); drawCT(); });
+
+// ── 좌표변환
+function ptSelect(sel, key, fallbackIdx) {
+  const opts = st.ct.rows.map((r, i) => [i, r]).filter(([, r]) => String(r.x).trim() && String(r.y).trim() && Number.isFinite(+r.x) && Number.isFinite(+r.y));
+  const html = opts.map(([i, r]) => `<option value="${i}">${esc(r.name || '#' + (i + 1))}</option>`).join('');
+  if (sel.innerHTML !== html) sel.innerHTML = html;
+  if (!opts.some(o => o[0] === +st.ct[key]) && opts.length) st.ct[key] = opts[Math.min(fallbackIdx, opts.length - 1)][0];
+  sel.value = String(st.ct[key]);
+}
+$('#ctP1').addEventListener('change', e => { st.ct.p1 = +e.target.value; update(); });
+$('#ctP2').addEventListener('change', e => { st.ct.p2 = +e.target.value; update(); });
+const HINT = {
+  origin: '1번점이 (0, 0)이 되고, 1번점에서 2번점을 향하는 방향이 선택한 축과 겹치도록 모든 점을 수평 회전합니다. 점 사이 거리와 Z(표고)는 바뀌지 않습니다.',
+  move: '1번점을 입력한 새 좌표로 옮기고, 1번점 → 2번점 방향이 지정한 방위각(또는 2번점 새 좌표 쪽)과 같아지도록 수평 회전합니다. 축척과 Z(표고)는 바꾸지 않습니다.',
+  '3d': '원 좌표(파일 1)와 목표 좌표(파일 2)를 불러온 뒤 대응점을 짝지어 주세요(4~20점). 축척 1개, 회전 3개, 이동 3개의 7변수를 최소제곱으로 구해 원 좌표의 모든 점을 목표 좌표계로 옮깁니다. 잔차 배분을 켜면 사용한 대응점은 목표 좌표에 고정되고, 나머지 점에는 대응점 잔차를 수평거리 역제곱 가중으로 나눠 줍니다.',
+};
+// 대응점 관리
+const validNames = rows => rows.filter(r => String(r.name || '').trim() && ['x', 'y', 'z'].every(k => String(r[k] ?? '').trim() !== '' && Number.isFinite(+r[k]))).map(r => String(r.name).trim());
+function autoMatch() {
+  const tg = new Set(validNames(st.ct2.rows));
+  const all = validNames(st.ct.rows).filter((n, i, a) => tg.has(n) && a.indexOf(n) === i);
+  st.ct.pairs = all.slice(0, 20).map(n => ({ s: n, t: n, off: false }));
+  return all.length;
+}
+function syncPairs() {
+  const sN = new Set(validNames(st.ct.rows)), tN = new Set(validNames(st.ct2.rows));
+  st.ct.pairs = st.ct.pairs.filter(p => sN.has(p.s) && tN.has(p.t));
+  if (!st.ct.pairs.length) autoMatch();
+}
+let pairHTML = '';
+function renderPairs() {
+  const sOpts = validNames(st.ct.rows), tOpts = validNames(st.ct2.rows);
+  const opt = (list, v) => '<option value="">선택</option>' + list.map(n => `<option ${n === v ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  const html = st.ct.pairs.map((p, k) => `<tr><td><input type="checkbox" data-poff="${k}" ${p.off ? '' : 'checked'} aria-label="대응점 ${k + 1} 사용"></td>
+    <td><select class="sel" data-ps="${k}" data-side="s" aria-label="원 좌표 점">${opt(sOpts, p.s)}</select></td>
+    <td><select class="sel" data-ps="${k}" data-side="t" aria-label="목표 좌표 점">${opt(tOpts, p.t)}</select></td>
+    <td><button class="x" data-pdel="${k}" aria-label="대응점 삭제">×</button></td></tr>`).join('') || '<tr><td colspan="4" class="hint">대응점이 없습니다. 자동 대응을 누르거나 직접 추가하세요.</td></tr>';
+  if (html !== pairHTML) { $('#pairRows').innerHTML = html; pairHTML = html; }
+  const used = st.ct.pairs.filter(p => !p.off).length;
+  $('#pairCount').textContent = `(사용 ${used} / ${st.ct.pairs.length}점, 최대 20점)`;
+}
+const pmsg = (id, text, bad) => { const e = $(id); e.className = 'msg' + (bad ? ' bad' : ''); e.textContent = text; };
+document.addEventListener('change', e => {
+  const t = e.target; if (!t.dataset) return;
+  if (t.dataset.poff !== undefined) { st.ct.pairs[+t.dataset.poff].off = !t.checked; update(); }
+  if (t.dataset.ps !== undefined) { st.ct.pairs[+t.dataset.ps][t.dataset.side] = t.value; update(); }
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.pdel !== undefined) { st.ct.pairs.splice(+b.dataset.pdel, 1); update(); }
+  if (b.id === 'pairAdd') { if (st.ct.pairs.length >= 20) pmsg('#pairMsg', '대응점은 최대 20점까지입니다.', true); else { st.ct.pairs.push({ s: '', t: '', off: false }); pmsg('#pairMsg', ''); update(); } }
+  if (b.id === 'pairAuto') { const n = autoMatch(); pmsg('#pairMsg', n ? `점명이 같은 ${Math.min(n, 20)}점을 대응시켰습니다.${n > 20 ? ` (같은 이름 ${n}점 중 앞의 20점만 사용)` : ''}` : '두 파일에 같은 점명이 없습니다. 직접 짝지어 주세요.', !n); update(); }
+  if (b.id === 'pairClear') { st.ct.pairs = []; pmsg('#pairMsg', ''); update(); }
+  if (b.id === 'restoreAll') { st.ct.pairs.forEach(p => p.off = false); pmsg('#autoMsg', '삭제한 대응점을 모두 복원했습니다.'); update(); }
+  if (b.id === 'autoDel') autoDelete();
+});
+const run3d = () => Survey.transform3d(st.ct.rows, st.ct2.rows, st.ct.pairs, { scaleFixed: st.ct.scale === 'fixed', distribute: st.ct.dist === 'on' });
+function autoDelete() {
+  const tol = Number(st.ct.tol) / 1000;
+  if (!(tol > 0)) return pmsg('#autoMsg', '허용 잔차(mm)를 입력하세요.', true);
+  const removed = []; let note = '';
+  for (let it = 0; it < 20; it++) {
+    const r = run3d(); if (r.errors.length) { note = r.errors[0]; break; }
+    const used = r.res.filter(x => !x.off);
+    const w = used.reduce((a, b) => b.v > a.v ? b : a);
+    if (w.v <= tol) break;
+    if (used.length <= 4) { note = `4점만 남아 더 삭제하지 않았습니다. 남은 최대 잔차는 ${w.s} ${(w.v * 1000).toFixed(1)} mm입니다.`; break; }
+    st.ct.pairs[w.k].off = true; removed.push(`${w.s} (${(w.v * 1000).toFixed(1)} mm)`);
+  }
+  pmsg('#autoMsg', (removed.length ? `삭제한 점: ${removed.join(', ')}. ` : '허용 잔차를 넘는 점이 없습니다. ') + note, !!note && !removed.length);
+  update();
+}
+function renderCT() {
+  const v = st.ct, m = v.mode, is3 = m === '3d';
+  document.querySelectorAll('.m12').forEach(e => e.style.display = is3 ? 'none' : '');
+  document.querySelector('.m1').style.display = m === 'origin' ? '' : 'none';
+  document.querySelector('.m2').style.display = m === 'move' ? '' : 'none';
+  document.querySelectorAll('.m3').forEach(e => e.style.display = is3 ? '' : 'none');
+  document.querySelectorAll('.dAz').forEach(e => e.style.display = v.dirMode === 'az' ? '' : 'none');
+  document.querySelectorAll('.dPt').forEach(e => e.style.display = v.dirMode === 'pt' ? '' : 'none');
+  $('#ctH1').textContent = is3 ? '원 좌표 (파일 1)' : '점 좌표';
+  $('#ctHint').textContent = HINT[m];
+  const out = $('#ctOut');
+  const z4 = x => Number.isFinite(x) ? (Math.abs(x) < 5e-5 ? 0 : x).toFixed(4) : '';
+  const mm = x => Number.isFinite(x) ? sg(x * 1000, 1) : '';
+  const D = x => Survey.formatDMS(x);
+  if (!is3) {
+    ptSelect($('#ctP1'), 'p1', 0); ptSelect($('#ctP2'), 'p2', 1);
+    const r = Survey.transform(v.rows, { mode: m, p1: v.p1, p2: v.p2, axis: v.axis, X1: v.X1, Y1: v.Y1, dirMode: v.dirMode, az: v.az, X2: v.X2, Y2: v.Y2, fmt: 'dms' });
+    if (r.errors.length) { out.innerHTML = errBox(r.errors); ctPlot = null; return; }
+    const P = r.params, hasZ = r.out.some(o => Number.isFinite(o.Z));
+    lastCSV.ct = toCSV([['점명', '구분', '변환 X', '변환 Y', ...(hasZ ? ['Z'] : []), '원 X', '원 Y'],
+      ...r.out.map(o => [o.name, o.role, z4(o.X), z4(o.Y), ...(hasZ ? [z4(o.Z)] : []), z4(o.x), z4(o.y)])]);
+    out.innerHTML = `<div class="res"><h3 style="margin-top:0">변환 결과 · ${m === 'origin' ? '원점 이동' : '특정점 이동'}</h3><div class="big">
+      <div><small>수평 회전량</small><b>${D(P.theta)}</b><small style="margin-top:4px">1→2 방위각 ${D(P.az12)} → ${D(Survey.norm360(P.target))}</small></div>
+      <div><small>1번점 – 2번점 거리</small><b>${f3(P.d12)} m</b>${Number.isFinite(P.dTarget) ? `<small style="margin-top:4px">새 좌표 간 거리 ${f3(P.dTarget)} m (차 ${sg((P.dTarget - P.d12) * 1000, 1)} mm, 축척 미적용)</small>` : ''}</div></div>
+      <div class="fig"><svg id="ctPlot" role="img" aria-label="변환된 점 배치도"></svg></div>
+      <h3>변환 좌표</h3><div class="scroll"><table class="out"><thead><tr><th>점명</th><th>구분</th><th>변환 X</th><th>변환 Y</th>${hasZ ? '<th>Z</th>' : ''}<th>원 X</th><th>원 Y</th></tr></thead><tbody>
+      ${r.out.map(o => `<tr><td>${esc(o.name)}</td><td>${o.role}</td><td class="k">${z4(o.X)}</td><td class="k">${z4(o.Y)}</td>${hasZ ? `<td>${z4(o.Z)}</td>` : ''}<td>${z4(o.x)}</td><td>${z4(o.y)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="acts"><button class="btn" data-copy="ct">결과 복사 (CSV)</button><span class="copied"></span></div></div>`;
+    const pts = r.out.map(o => ({ name: o.name, x: o.X, y: o.Y, tri: !!o.role }));
+    ctPlot = { pts, poly: [pts[r.out.findIndex(o => o.role === '1번점')], pts[r.out.findIndex(o => o.role === '2번점')]] };
+    ro.observe($('#ctPlot')); drawCT(); return;
+  }
+  renderPairs();
+  const r = run3d();
+  if (r.errors.length) { out.innerHTML = errBox(r.errors); ctPlot = null; return; }
+  const P = r.params, tol = Number(v.tol) / 1000, lim = tol > 0 ? tol : (Number.isFinite(r.s0) ? 3 * r.s0 : Infinity);
+  const dist = r.distribute;
+  lastCSV.ct = toCSV([['점명', '구분', '대응 목표점', '변환 X', '변환 Y', '변환 Z', '원 X', '원 Y', '원 Z', ...(dist ? ['배분 ΔX', '배분 ΔY', '배분 ΔZ'] : [])],
+    ...r.out.map(o => [o.name, o.role, o.pair, z4(o.X), z4(o.Y), z4(o.Z), z4(o.x), z4(o.y), z4(o.z), ...(dist ? [z4(o.cx), z4(o.cy), z4(o.cz)] : [])]),
+    [], ['대응점', '목표점', '사용', 'vX(mm)', 'vY(mm)', 'vZ(mm)', '수평(mm)', '3차원(mm)'],
+    ...r.res.map(x => [x.s, x.t, x.off ? '삭제' : '사용', (x.vx * 1000).toFixed(1), (x.vy * 1000).toFixed(1), (x.vz * 1000).toFixed(1), (x.vh * 1000).toFixed(1), (x.v * 1000).toFixed(1)])]);
+  const sec = x => sg(x * 3600, 2) + '″';
+  out.innerHTML = `<div class="res"><h3 style="margin-top:0">변환 결과 · 3차원 ${r.scaleFixed ? '6변수 (축척 1 고정)' : '7변수'}</h3><div class="big">
+    <div><small>단위경중률 표준편차 σ₀</small><b>${Number.isFinite(r.s0) ? '±' + (r.s0 * 1000).toFixed(1) + ' mm' : '-'}</b><small style="margin-top:4px">대응점 ${r.nUsed}점 사용 / ${r.nPairs}점 · 자유도 ${r.dof}</small></div>
+    <div><small>축척</small><b>${r.scaleFixed ? '1 (고정)' : P.s.toFixed(7)}</b><small style="margin-top:4px">${r.scaleFixed ? '' : sg(P.ppm, 2) + ' ppm'}</small></div>
+    <div><small>수평 회전 κ</small><b>${D(Survey.norm180(P.kappa))}</b><small style="margin-top:4px">ω ${sec(P.omega)} · φ ${sec(P.phi)}</small></div></div>
+    <h3>변환 요소</h3><div class="scroll"><table class="out"><tbody>
+    <tr><td>변환식</td><td>X′ = T + s · Rz(κ) · Ry(φ) · Rx(ω) · X</td></tr>
+    <tr><td>이동량 Tx (북)</td><td>${P.tx.toFixed(4)} m</td></tr><tr><td>이동량 Ty (동)</td><td>${P.ty.toFixed(4)} m</td></tr><tr><td>이동량 Tz (표고)</td><td>${P.tz.toFixed(4)} m</td></tr>
+    <tr><td>ω (X축 회전)</td><td>${D(P.omega)}</td></tr><tr><td>φ (Y축 회전)</td><td>${D(P.phi)}</td></tr><tr><td>κ (Z축 회전)</td><td>${D(Survey.norm180(P.kappa))}</td></tr>
+    <tr><td>축척 s</td><td>${P.s.toFixed(10)}</td></tr></tbody></table></div>
+    <h3>대응점 잔차</h3><p class="hint" style="margin-top:0">체크를 해제하면 그 점을 삭제하고 다시 계산합니다. 빨간 값은 ${tol > 0 ? '허용 잔차' : '3σ₀'}(${(lim * 1000).toFixed(1)} mm)를 넘는 점입니다. 단위는 mm입니다.</p>
+    <div class="scroll"><table class="out"><thead><tr><th>사용</th><th>원 → 목표</th><th>vX</th><th>vY</th><th>vZ</th><th>수평</th><th>3차원</th></tr></thead><tbody>
+    ${r.res.map(x => `<tr class="${x.off ? 'off' : ''}"><td style="text-align:left"><input type="checkbox" data-poff="${x.k}" ${x.off ? '' : 'checked'} aria-label="${esc(x.s)} 사용"></td><td style="text-align:left">${esc(x.s)}${x.s !== x.t ? ' → ' + esc(x.t) : ''}</td>
+      <td>${mm(x.vx)}</td><td>${mm(x.vy)}</td><td>${mm(x.vz)}</td><td>${(x.vh * 1000).toFixed(1)}</td><td class="k" style="${x.v > lim ? 'color:var(--red)' : ''}">${(x.v * 1000).toFixed(1)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="fig"><svg id="ctPlot" role="img" aria-label="변환된 점 배치도"></svg></div>
+    <h3>변환 좌표</h3><div class="scroll"><table class="out"><thead><tr><th>점명</th><th>구분</th><th>변환 X</th><th>변환 Y</th><th>변환 Z</th><th>원 X</th><th>원 Y</th><th>원 Z</th>${dist ? '<th>배분 ΔX</th><th>ΔY</th><th>ΔZ (mm)</th>' : ''}</tr></thead><tbody>
+    ${r.out.map(o => `<tr><td>${esc(o.name)}</td><td>${o.role}</td><td class="k">${z4(o.X)}</td><td class="k">${z4(o.Y)}</td><td class="k">${z4(o.Z)}</td><td>${z4(o.x)}</td><td>${z4(o.y)}</td><td>${z4(o.z)}</td>${dist ? `<td>${mm(o.cx)}</td><td>${mm(o.cy)}</td><td>${mm(o.cz)}</td>` : ''}</tr>`).join('')}</tbody></table></div>
+    <div class="acts"><button class="btn" data-copy="ct">결과 복사 (CSV)</button><span class="copied"></span></div></div>`;
+  ctPlot = { pts: r.out.map(o => ({ name: o.name, x: o.X, y: o.Y, tri: !!o.role, dim: o.off })), poly: null };
+  ro.observe($('#ctPlot')); drawCT();
+}
+
+// ── 역계산
+function renderInverse() {
+  const v = st.inv, r = Survey.inverse({ x: v.X1, y: v.Y1 }, { x: v.X2, y: v.Y2 });
+  $('#invOut').innerHTML = r ? `<div class="big res"><div><small>방위각 (1 → 2)</small><b>${Survey.formatDMS(r.az)}</b><small style="margin-top:4px">반대 방향 ${Survey.formatDMS(Survey.norm360(r.az + 180))}</small></div>
+    <div><small>수평거리</small><b>${r.dist.toFixed(3)} m</b><small style="margin-top:4px">ΔX ${sg(r.dx, 3)} · ΔY ${sg(r.dy, 3)}</small></div></div>` : '<p class="hint">두 점의 좌표를 모두 입력하세요.</p>';
+}
+
+// ── 스프레드시트 불러오기 (xlsx/xls/csv 파일, 또는 셀 복사 붙여넣기)
+const XLSX_URL = 'vendor/xlsx.full.min.js';
+let xlsxP = null;
+const loadXLSX = () => xlsxP || (xlsxP = new Promise((res, rej) => {
+  if (window.XLSX) return res(window.XLSX);
+  const s = document.createElement('script'); s.src = XLSX_URL;
+  s.onload = () => res(window.XLSX);
+  s.onerror = () => { xlsxP = null; rej(new Error('엑셀 파일을 읽는 모듈을 불러오지 못했습니다. 앱을 인터넷이 되는 곳에서 한 번 다시 열거나, CSV 파일 또는 붙여넣기를 사용하세요.')); };
+  document.head.appendChild(s);
+}));
+function parseDelimited(text) {
+  text = text.replace(/^﻿/, '');
+  const delim = text.includes('\t') ? '\t' : (text.split('\n')[0].split(';').length > text.split('\n')[0].split(',').length ? ';' : ',');
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"' && cell === '') q = true;
+    else if (c === delim) { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+const KEYS = {
+  lv: [[/시작.*(표고|bm)|^h0$/i, 'H0'], [/(종점|끝).*(표고|bm)|^h1$/i, 'H1'], [/허용|^k$/i, 'k'], [/종류|형식|노선/, 'mode']],
+  ct: [], ct2: [],
+  tv: [[/시작.*x|^x0$/i, 'X0'], [/시작.*y|^y0$/i, 'Y0'], [/(시작|첫).*방위|^az0$/i, 'az0'], [/종점.*x|^x1$/i, 'X1'], [/종점.*y|^y1$/i, 'Y1'],
+       [/종점.*방위|^az1$/i, 'az1'], [/각.*허용|^k$/i, 'k'], [/폐합비|^n$/i, 'N'], [/종류|형식/, 'type'], [/보정|법칙/, 'method']],
+};
+const COLRX = {
+  lv: [['name', /측점|점명|point|station|name/i], ['is', /중간|^i\.?s\.?$/i], ['bs', /후시|^b\.?s\.?$/i], ['fs', /전시|^f\.?s\.?$/i], ['dist', /거리|dist/i]],
+  tv: [['name', /측점|점명|point|station|name/i], ['angle', /각|angle/i], ['dist', /거리|dist/i]],
+  ct: [['name', /측점|점명|점번|point|station|name|번호/i], ['z', /z|표고|높이|elev|^h$/i], ['x', /x|북|north/i], ['y', /y|동|east/i]],
+  ct2: [['name', /측점|점명|점번|point|station|name|번호/i], ['z', /z|표고|높이|elev|^h$/i], ['x', /x|북|north/i], ['y', /y|동|east/i]],
+};
+const clean = v => { let s = String(v ?? '').trim(); if (/^-?[\d,]+(\.\d+)?$/.test(s)) s = s.replace(/,/g, ''); return s; };
+function importGrid(kind, grid) {
+  grid = grid.map(r => r.map(clean));
+  const settings = {}, keyRows = new Set();
+  grid.forEach((r, i) => {
+    const first = r[0] || '', rest = r.slice(1).filter(Boolean);
+    if (!first || /^-?[\d.]+$/.test(first) || rest.length !== 1) return;
+    const k = KEYS[kind].find(([rx]) => rx.test(first.replace(/\s/g, '')));
+    if (!k) return;
+    let v = rest[0];
+    if (k[1] === 'mode' || k[1] === 'type') v = /폐합|closed/i.test(v) ? 'closed' : /결합|link/i.test(v) ? 'link' : null;
+    if (k[1] === 'method') v = /트랜싯|transit/i.test(v) ? 'transit' : /컴퍼스|compass|bowditch/i.test(v) ? 'compass' : null;
+    if (v !== null) settings[k[1]] = v;
+    keyRows.add(i);
+  });
+  let hi = -1, map = null;
+  for (let i = 0; i < grid.length && hi < 0; i++) {
+    if (keyRows.has(i)) continue;
+    const m = {}; const used = new Set();
+    grid[i].forEach((cell, j) => { if (!cell) return; const c = COLRX[kind].find(([key, rx]) => !used.has(key) && rx.test(cell)); if (c) { m[c[0]] = j; used.add(c[0]); } });
+    if (Object.keys(m).length >= 2 && m.name !== undefined) { hi = i; map = m; }
+  }
+  if (!map) map = Object.fromEntries(COLS[kind].map((c, j) => [c, j]));
+  const rows = grid.filter((r, i) => i > hi && !keyRows.has(i) && r.some(Boolean))
+    .map(r => Object.fromEntries(COLS[kind].map(c => [c, map[c] === undefined ? '' : (r[map[c]] || '')])))
+    .filter(r => COLS[kind].slice(1).some(c => r[c]));
+  if (!rows.length) throw new Error('불러올 측점 행을 찾지 못했습니다. 첫 줄에 "측점, 후시, 전시…" 같은 제목 행이 있는지 확인하세요.');
+  const prev = JSON.stringify(st[kind]);
+  Object.assign(st[kind], settings, { rows });
+  if (kind.startsWith('ct')) syncPairs();
+  refreshAll();
+  return { prev, n: rows.length, keys: Object.keys(settings).length, header: hi >= 0 };
+}
+const TEMPLATE = {
+  lv: () => [['시작BM표고', st.lv.H0 || '50.000'], ['종점BM표고', st.lv.H1 || '49.750'], [], ['측점', '후시', '전시', '중간시', '거리'],
+    ...st.lv.rows.map(r => COLS.lv.map(c => r[c]))],
+  tv: () => [['종류', st.tv.type === 'link' ? '결합' : '폐합'], ['시작X', st.tv.X0], ['시작Y', st.tv.Y0], ['시작방위각', st.tv.az0],
+    ...(st.tv.type === 'link' ? [['종점X', st.tv.X1], ['종점Y', st.tv.Y1], ['종점방위각', st.tv.az1]] : []), [], ['측점', '관측각', '거리'],
+    ...st.tv.rows.map(r => COLS.tv.map(c => r[c]))],
+  ct: () => [['점명', 'X', 'Y', 'Z'], ...st.ct.rows.map(r => COLS.ct.map(c => r[c]))],
+  ct2: () => [['점명', 'X', 'Y', 'Z'], ...st.ct2.rows.map(r => COLS.ct2.map(c => r[c]))],
+};
+document.querySelectorAll('.imp').forEach(box => {
+  const kind = box.dataset.kind;
+  box.innerHTML = `<h3>스프레드시트에서 불러오기</h3><div class="acts">
+    <label class="btn">파일 선택 (xlsx · xls · csv)<input type="file" accept=".xlsx,.xls,.csv,.tsv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"></label>
+    <button class="btn" data-paste>셀 붙여넣기</button><button class="btn" data-tpl>양식 복사</button></div>
+    <div data-pastebox hidden><textarea placeholder="엑셀이나 구글 시트에서 제목 행과 측점 행을 함께 복사해 여기에 붙여넣으세요."></textarea>
+    <div class="acts" style="margin-top:8px"><button class="btn pri" data-go>불러오기</button></div></div>
+    <div class="msg" aria-live="polite"></div>`;
+  const msg = box.querySelector('.msg'), pb = box.querySelector('[data-pastebox]'), ta = box.querySelector('textarea');
+  let wb = null;
+  const done = (r, src) => {
+    msg.className = 'msg';
+    msg.innerHTML = `${esc(src)}에서 ${kind.startsWith('ct') ? '점' : '측점'} ${r.n}개${r.keys ? `와 기준값 ${r.keys}개` : ''}를 불러왔습니다.${r.header ? '' : ' (제목 행이 없어 열 순서대로 읽음)'} <button class="btn" data-undo>되돌리기</button>`;
+    msg.querySelector('[data-undo]').onclick = () => { st[kind] = JSON.parse(r.prev); refreshAll(); msg.textContent = '불러오기 전으로 되돌렸습니다.'; };
+  };
+  const fail = e => { msg.className = 'msg bad'; msg.textContent = e.message || String(e); };
+  const fromSheet = name => {
+    const grid = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: '' });
+    const r = importGrid(kind, grid); done(r, `'${name}' 시트`);
+    if (wb.SheetNames.length > 1) {
+      const sel = document.createElement('select'); sel.setAttribute('aria-label', '시트 선택');
+      sel.innerHTML = wb.SheetNames.map(n => `<option ${n === name ? 'selected' : ''}>${esc(n)}</option>`).join('');
+      sel.onchange = () => { try { fromSheet(sel.value); } catch (e) { fail(e); } };
+      msg.append(document.createElement('br'), sel);
+    }
+  };
+  box.querySelector('input[type=file]').addEventListener('change', async e => {
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    msg.className = 'msg'; msg.textContent = '읽는 중…';
+    try {
+      const buf = await file.arrayBuffer();
+      if (/\.(csv|tsv|txt)$/i.test(file.name)) {
+        let text; try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (_) { text = new TextDecoder('euc-kr').decode(buf); }
+        done(importGrid(kind, parseDelimited(text)), file.name);
+      } else {
+        await loadXLSX();
+        wb = XLSX.read(buf, { type: 'array' });
+        const want = { lv: /수준|level/i, tv: /트래버스|다각|traverse/i, ct: /원|기존|source|좌표/i, ct2: /목표|신|변환|target/i }[kind];
+        fromSheet(wb.SheetNames.find(n => want.test(n)) || wb.SheetNames[0]);
+      }
+    } catch (err) { fail(err); }
+  });
+  box.querySelector('[data-paste]').onclick = () => { pb.hidden = !pb.hidden; if (!pb.hidden) ta.focus(); };
+  box.querySelector('[data-go]').onclick = () => { try { done(importGrid(kind, parseDelimited(ta.value)), '붙여넣은 내용'); ta.value = ''; pb.hidden = true; } catch (e) { fail(e); } };
+  box.querySelector('[data-tpl]').onclick = async () => {
+    const text = TEMPLATE[kind]().map(r => r.join('\t')).join('\n');
+    try { await navigator.clipboard.writeText(text); msg.className = 'msg'; msg.textContent = '양식을 복사했습니다. 엑셀이나 구글 시트의 A1 칸에 붙여넣어 쓰세요.'; }
+    catch (e) { pb.hidden = false; ta.value = text; ta.select(); msg.className = 'msg'; msg.textContent = '아래 양식을 직접 복사해 시트에 붙여넣으세요.'; }
+  };
+});
+
+// ── 탭 (해시 라우팅)
+function showTab() {
+  const t = ['level', 'traverse', 'transform', 'inverse'].includes(location.hash.slice(1)) ? location.hash.slice(1) : st.tab;
+  st.tab = t;
+  document.querySelectorAll('main section').forEach(s => s.classList.toggle('on', s.id === t));
+  document.querySelectorAll('nav a').forEach(a => a.dataset.t === t ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  if (t === 'traverse') drawPlot(); if (t === 'transform') drawCT(); save();
+}
+addEventListener('hashchange', showTab);
+
+function update() { renderLevel(); renderTraverse(); renderCT(); renderInverse(); save(); }
+const painters = [
+  seg('#ctMode', () => st.ct.mode, v => st.ct.mode = v), seg('#ctAxis', () => st.ct.axis, v => st.ct.axis = v),
+  seg('#ctDir', () => st.ct.dirMode, v => st.ct.dirMode = v), seg('#ctScale', () => st.ct.scale, v => st.ct.scale = v),
+  seg('#ctDist', () => st.ct.dist, v => st.ct.dist = v),
+  seg('#lvMode', () => st.lv.mode, v => st.lv.mode = v),
+  seg('#tvType', () => st.tv.type, v => { if (v !== st.tv.type) { st.tv.type = v; const s = SAMPLE[v === 'link' ? 'tvlink' : 'tvclosed']; if (st.tv.rows.every(r => !r.angle && !r.dist)) Object.assign(st.tv, JSON.parse(JSON.stringify(s))); refreshAll(); } }),
+  seg('#tvMethod', () => st.tv.method, v => st.tv.method = v),
+  seg('#tvFmt', () => st.tv.fmt, v => st.tv.fmt = v),
+];
+const binders = [
+  bind('#lvH0', () => st.lv, 'H0'), bind('#lvH1', () => st.lv, 'H1'), bind('#lvK', () => st.lv, 'k'),
+  bind('#tvX0', () => st.tv, 'X0'), bind('#tvY0', () => st.tv, 'Y0'), bind('#tvAz0', () => st.tv, 'az0'),
+  bind('#tvX1', () => st.tv, 'X1'), bind('#tvY1', () => st.tv, 'Y1'), bind('#tvAz1', () => st.tv, 'az1'),
+  bind('#tvK', () => st.tv, 'k'), bind('#tvN', () => st.tv, 'N'),
+  bind('#ctX1', () => st.ct, 'X1'), bind('#ctY1', () => st.ct, 'Y1'), bind('#ctAz', () => st.ct, 'az'), bind('#ctX2', () => st.ct, 'X2'), bind('#ctY2', () => st.ct, 'Y2'), bind('#ctTol', () => st.ct, 'tol'),
+  bind('#iX1', () => st.inv, 'X1'), bind('#iY1', () => st.inv, 'Y1'), bind('#iX2', () => st.inv, 'X2'), bind('#iY2', () => st.inv, 'Y2'),
+];
+function refreshAll() { painters.forEach(p => p()); binders.forEach(b => b()); renderRows('lv'); renderRows('tv'); renderRows('ct'); renderRows('ct2'); update(); }
+refreshAll(); showTab();
+}
+</script>
+<script>
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready)
+    .then(() => { document.getElementById('offline').textContent = '오프라인 사용 가능'; })
+    .catch(() => { document.getElementById('offline').textContent = '오프라인 저장 실패 (인터넷 연결 후 다시 열어 보세요)'; });
+} else { document.getElementById('offline').textContent = '오프라인 기능은 웹 주소로 열었을 때만 동작합니다'; }
+</script>
+</body></html>
